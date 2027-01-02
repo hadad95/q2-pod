@@ -31,10 +31,11 @@ void favourites_again(void) {}
 const char *addon_cover_text(unsigned i, int sub) { (void)i; (void)sub; return ""; }
 int addon_cover_art(unsigned i, char *url) { (void)i; (void)url; return 0; }
 int addon_cover_press(int i) { (void)i; return 0; }
-const char *duration_text(char *text, unsigned size, void *song) {
+int duration_text(char *text, unsigned size, void *song) {
+    int sec = dur_scan ? duration_seconds(song) : 0;
     if (size) text[0] = 0;
-    if (dur_scan && duration_seconds(song) > 0) toolsTimeItoa(text, duration_seconds(song));
-    return text;
+    if (sec > 0) toolsTimeItoa(text, sec);
+    return sec;
 }
 
 /* Widgets: raw memory first, so the payload's field reads (SLIDE_INDEX) land in it. */

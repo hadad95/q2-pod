@@ -411,13 +411,13 @@ def test_cover_flow_s_tracks_take_captions_at_the_row_s_right(fw, theme, scoped,
             assert (y, h) == (0, struct.unpack_from('<4i', ui.blocks[item])[3])
 
 
-def cover_flow_tracks(fw, theme, scoped, seconds=0, room=True):
+def cover_flow_tracks(fw, theme, scoped, seconds=0, room=True, missing=None):
     """An album of two discs through to_tracks: each song seconds long in the duration cache when
     seconds is set, and no room for Classic's panel unless room. The Ui, the rows, and each row's caption or None."""
     from test_coverflow import Cf, Fx, themed
     from test_nav_library_pages import LENGTHS, Probe, lengths, Songs as Records, Ui as Pages
     paths = [b'/m/%d.flac' % i for i in range(3)]
-    Files(fw, {LENGTHS: lengths(*((p, seconds) for p in paths))} if seconds else None)
+    Files(fw, {LENGTHS: lengths(*((p, seconds) for i, p in enumerate(paths) if i != missing))} if seconds else None)
     ui, song = Pages(fw), Records()
     themed(fw, theme, SCANDURATIONS=int(bool(seconds)))
     if seconds:
@@ -438,6 +438,17 @@ def cover_flow_tracks(fw, theme, scoped, seconds=0, room=True):
     fw.fn('coverflow__to_tracks', C.c_int, C.c_void_p)(None)
     items = ui.kids[ui.view(page)]
     return ui, items, [next((k for k in ui.kids[w] if ui.name.get(k) == 'disc'), None) for w in items]
+
+
+@pytest.mark.parametrize('theme', [0, 2], ids=['Minimal', 'Modern'])
+@pytest.mark.parametrize('seconds, missing, title', [
+    (225, None, 'Blue · 11:15'), (225, 1, 'Blue'), (0, None, 'Blue'), (1 << 30, None, 'Blue')])
+def test_cover_flow_albums_show_only_complete_totals(fw, theme, seconds, missing, title):
+    from test_coverflow import Cf
+    ui, items, _ = cover_flow_tracks(fw, theme, 2, seconds, missing=missing)
+    assert ui.text[fw.var('cf', Cf).title] == title
+    if seconds == 225:
+        assert ui.text[ui.kids[items[0]][1]].endswith('3:45')
 
 
 def test_a_playlist_s_songs_take_no_caption_in_classic_s_list_when_the_panel_has_no_room(fw):

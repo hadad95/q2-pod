@@ -1267,10 +1267,24 @@ static void flip_shelf(int on) {
     widget_set_visible(cf.artist, on, 0);
 }
 
-/* Row i's length, as duration_text has it, or Missing for a gone row. */
-static const char *row_time(char *buf, unsigned size, int i) {
+/* Row i's seconds and label, or Missing for a gone row. */
+static int row_time(char *buf, unsigned size, int i) {
     if (!gone || !gone[i]) return duration_text(buf, size, deque_at(cf.tracks, (unsigned)i));
     tk_snprintf(buf, size, "%s", tr("Missing"));
+    return 0;
+}
+
+/* Both headings show a total only when every row has a length and the sum fits toolsTimeItoa. */
+static int add_time(int total, int sec) {
+    return total >= 0 && sec > 0 && sec <= 0x7fffffff - total ? total + sec : -1;
+}
+
+static const char *with_time(char *buf, unsigned size, const char *caption, int total) {
+    if (total <= 0 || !caption) return caption;
+    char time[16];
+    toolsTimeItoa(time, total);
+    if (strlen(caption) + sizeof " · " + strlen(time) > size) return caption;
+    tk_snprintf(buf, size, "%s · %s", caption, time);
     return buf;
 }
 
@@ -1297,16 +1311,13 @@ static int flip_open(void *r, int n) {
     fl.card = card ? PANEL_HEAD - 1 + rows + HOLD_FOOT : 0;
     widget_t *view = rows_view(fl.panel, PANEL_HEAD, BACK_W, rows, n, row);
     char name[512];
-    int total = 0, timed = n > 0; /* the header's total: only when every song has a length */
+    int total = 0;
     for (int i = 0; i < n; ++i) {
         void *t = deque_at(cf.tracks, (unsigned)i);
         widget_t *item = list_item_create(view, 0, i * row, BACK_W, row);
         widget_use_style(item, "s_listitem_black");
         char duration[24];
-        row_time(duration, sizeof duration, i);
-        int sec =
-            *duration ? duration_seconds(t) : 0; /* empty: switch off, unmeasured or unreadable */
-        timed &= sec > 0, total += sec;
+        total = add_time(total, row_time(duration, sizeof duration, i));
         int time_w = strlen(duration) > 5 ? 88 : 66; /* h:mm:ss */
         int end = BACK_W - 12;                       /* a disc caption's (discs.c) */
         widget_t *title = panel_label(item, 12, 0, *duration ? 260 - time_w : 270, pl ? 26 : row,
@@ -1332,13 +1343,7 @@ static int flip_open(void *r, int n) {
     /* cf.title: where a row's "File not found" or "Storage unavailable" goes */
     char songs[64], sub[300];
     const char *by = pl ? songs_text(songs, sizeof songs, (unsigned)n) : cover_artist(r);
-    if (timed && by) { /* ponytail: a long artist's ellipsis hides the total; a separate label would
-                          keep it */
-        char time[16];
-        toolsTimeItoa(time, total);
-        tk_snprintf(sub, sizeof sub, "%s · %s", by, time);
-        by = sub;
-    }
+    by = with_time(sub, sizeof sub, by, total);
     cf.title = fl.title =
         panel_label(fl.panel, 12, 1, 270, 33, pl ? P(r, REC_TITLE) : album_name(r), 31, 1);
     fl.artist = panel_label(fl.panel, 12, 30, 270, 20, by, 18, 0);
@@ -1443,14 +1448,15 @@ static int to_tracks(const void *unused) {
      * line under each title once any track has a length, an unknown's left empty but for its
      * artist; without lengths the rows stay one line, so a screen holds as many songs */
     int tall = 0;
-    for (int i = 0; i < n && !tall; ++i)
-        /* NOLINTNEXTLINE(bugprone-signed-char-misuse): only tested for 0, an empty text */
-        tall = *row_time(name, sizeof name, i);
+    for (int i = 0; i < n && !tall; ++i) {
+        row_time(name, sizeof name, i);
+        tall = *name != 0;
+    }
     const char *title =
         !r ? tr("Favourites") : P(r, cf.scoped == PLAYLISTS ? REC_TITLE : REC_ALBUM);
     widget_t *view = tall ? page_list(cf.page, cf.body, &cf.title, title, n, 64) : list(title, n);
     if (centred) widget_set_prop_int(cf.title, "style:normal:font_size", cfs.name_px);
-    title_rules();
+    int total = 0;
     /* ponytail: every row is built at once, each with a second label once any song has a length; a
      * recycled pool of rows if a long album or the Unknown Album card drags or runs short of
      * memory. */
@@ -1459,7 +1465,7 @@ static int to_tracks(const void *unused) {
         void *song = deque_at(cf.tracks, (unsigned)i);
         const char *by = centred ? P(song, REC_ARTIST) : 0, *line = duration;
         if (!by || !*by) by = aa;
-        row_time(duration, sizeof duration, i);
+        total = add_time(total, row_time(duration, sizeof duration, i));
         if (by && *by && tall) {
             tk_snprintf(detail, sizeof detail, "%s%s%s", by, *duration ? " · " : "", duration);
             line = detail;
@@ -1472,6 +1478,9 @@ static int to_tracks(const void *unused) {
         if (r && cf.scoped != PLAYLISTS && disc_head(cf.tracks, (unsigned)i))
             disc_caption(row, song, 355, centred);
     }
+    if (centred && r && cf.scoped != PLAYLISTS && total > 0)
+        widget_set_text_utf8(cf.title, with_time(name, sizeof name, title, total));
+    title_rules();
     page_push(view, cf.text_albums && cf.scoped == ARTIST_ALBUMS); /* from a list, not the covers */
     return 0;
 }

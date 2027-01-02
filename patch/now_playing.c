@@ -529,9 +529,9 @@ static void np_bind(widget_t *win) {
     theme_cover_clear();
     st.np_win = win;
     st.np_pos = widget_lookup(win, "label_ipod_pos", 1);
-    /* Between Return and the heart, Classic's count goes with the controls. Private takes
-     * its place on every theme. */
-    if (!st.np_pos && (st.private_session || classic_pages())) {
+    /* The count fades with Centred's controls, between Return and the heart. Leave a card
+     * theme's own layout alone. Private still takes the count's place on every theme. */
+    if (!st.np_pos && (st.private_session || classic_pages() || !card_playing_layout())) {
         widget_t *buttons = widget_lookup(win, "view_buttons", 1);
         if (buttons) {
             int bar = np_options() & NP_CENTRED_BAR;

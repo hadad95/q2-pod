@@ -82,7 +82,7 @@ def test_duration_labels_are_stock_s(fw, song, stock_clock, st, sec, want):
     Files(fw, {LENGTHS: lengths((b'/m/a', sec))})
     st('scan_durations').value = st('pod_read').value = 1
     out = C.create_string_buffer(b'junk', 24)
-    fw.fn('duration_text', C.c_char_p, C.c_char_p, C.c_uint, C.c_void_p)(out, len(out), song(b'/m/a'))
+    assert fw.fn('duration_text', C.c_int, C.c_char_p, C.c_uint, C.c_void_p)(out, len(out), song(b'/m/a')) == sec
     assert out.value == want and len(fw.calls('toolsTimeItoa')) == (sec > 0)
 
 
@@ -91,7 +91,7 @@ def test_a_label_reads_the_switch_itself(fw, song, stock_clock):
     Files(fw, {LENGTHS: lengths((b'/m/a', 225))})
     Config(fw, SCANDURATIONS=b'1')
     out = C.create_string_buffer(b'junk', 24)
-    fw.fn('duration_text', C.c_char_p, C.c_char_p, C.c_uint, C.c_void_p)(out, len(out), song(b'/m/a'))
+    assert fw.fn('duration_text', C.c_int, C.c_char_p, C.c_uint, C.c_void_p)(out, len(out), song(b'/m/a')) == 225
     assert out.value == b'03:45'
 
 
@@ -99,7 +99,7 @@ def test_no_label_with_the_switch_off_though_long_songs_measured(fw, song, stock
     Config(fw, SCANDURATIONS=b'0')
     Files(fw, {LENGTHS: lengths((b'/m/a', 225))})
     out = C.create_string_buffer(b'junk', 24)
-    fw.fn('duration_text', C.c_char_p, C.c_char_p, C.c_uint, C.c_void_p)(out, len(out), song(b'/m/a'))
+    assert fw.fn('duration_text', C.c_int, C.c_char_p, C.c_uint, C.c_void_p)(out, len(out), song(b'/m/a')) == 0
     assert out.value == b'' and seconds(fw, song(b'/m/a')) == 225
 
 

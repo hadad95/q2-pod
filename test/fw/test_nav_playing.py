@@ -1927,6 +1927,32 @@ def test_classics_centred_title_count_and_plain_bar(fw, ui, mcl, st, t, layout):
     assert len(ui.due('icons_fade')) == (layout == 1)  # 1.x has fixed buttons
 
 
+@pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['Minimal', 'Modern'])
+@pytest.mark.parametrize('layout, box', [(1, (6, 105, 70, 22)), (17, (13, 90, 70, 22))])
+def test_centred_queue_position_follows_the_controls(fw, ui, mcl, st, t, layout, box):
+    theme(fw, st, t, NPCENTRED=layout)
+    page = Now(fw, ui, mcl, st, opened=False)
+    ui.rename(page.pos, 'unused')
+    buttons = ui.widget(page.win, 'view_buttons', 0, 0, 375, 225)
+    page.open()
+    assert ui.parent(st.np_pos) == buttons and ui.box(st.np_pos) == box
+    assert ui.text(st.np_pos) == '3 of 12'
+    mcl.pos = 3
+    fw.fn('np_sync', C.c_int, C.c_void_p)(page.win)
+    assert ui.text(st.np_pos) == '4 of 12'
+
+
+def test_a_card_themes_own_centred_layout_keeps_its_margins(fw, ui, mcl, st):
+    from test_card_theme import parse, theme_file
+    theme(fw, st, MODERN, NPCENTRED=1)
+    assert parse(fw, theme_file(b'playing lock centred'))
+    page = Now(fw, ui, mcl, st, opened=False)
+    ui.rename(page.pos, 'unused')
+    ui.widget(page.win, 'view_buttons', 0, 0, 375, 225)
+    page.open()
+    assert not st.np_pos
+
+
 @pytest.mark.parametrize('centred', [False, True])
 def test_private_session_shows_a_reminder_on_now_playing(fw, ui, mcl, st, centred):
     theme(fw, st, MINIMAL)
