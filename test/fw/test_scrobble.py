@@ -539,6 +539,25 @@ def test_a_failed_desktop_log_lookup_does_not_switch_queues(fw, other):
     assert card.files == {ROOT_LOG: HEADER, ROOT_LOG + '.sent': line(), **other}
 
 
+@pytest.mark.parametrize('sent', (b'', line('Earlier')), ids=('first upload', 'later upload'))
+def test_a_desktop_log_copied_over_during_an_upload_keeps_its_listens(fw, sent):
+    """File transfer can put one at the card's root while the server has a batch of the other log's. It is the log in use
+    from then on, and nothing of it has been sent; the batch stays in its own log."""
+    config(fw, LB_ONLY)
+    before = {LOG: HEADER + line('One') + line('Two'), **({LOG + '.sent': sent} if sent else {})}
+    desktop = HEADER + line('Three') + line('Four') + line('Five')
+    card = Card(fw, before)
+
+    def copied(url, body):
+        card.files[ROOT_LOG] = desktop
+        return Net.ok(url, body)
+    net = Net(fw, copied)
+    assert Upload(fw).run()[:2] == (1, -1) and card.files == {**before, ROOT_LOG: desktop} and not card.open
+    net.reply = Net.ok
+    assert Upload(fw).run() == (1, 1, 3) and [listen[1] for listen in net.listens()[-1]] == ['Three', 'Four', 'Five']
+    assert card.files == {**before, ROOT_LOG: HEADER, ROOT_LOG + '.sent': desktop[len(HEADER):]}
+
+
 def test_both_services_get_each_listen_and_the_log_keeps_only_its_header(fw):
     log = HEADER + line('A', 'One', 'X', time='1700000001') + line('B', 'Two', '', '0', time='1700000002') + \
         line('C', 'Skipped', rating='S') + b'junk\n' + b'# a comment\n'
