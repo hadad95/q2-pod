@@ -342,6 +342,16 @@ def test_a_session_key_link_last_fm_saved_wins_and_moves_in(fw):
     assert strip(fw) == 1 and card.files[INI] == STRIPPED
 
 
+def test_remove_is_offered_once_for_the_same_logins(fw):
+    """Once they are off the card neither Remove's answer nor the next upload's offers them again."""
+    ask, name = fw.fn('scrobble_ask', C.c_int, C.POINTER(C.c_char_p)), C.c_char_p()
+    result, card, net, vault = run(fw, FILE)
+    assert result == (1, 1, 1) and ask(C.byref(name)) == 3 and name.value == b'Vault'
+    assert strip(fw) == 1 and ask(C.byref(name)) == 0
+    card.files[LOG] += line()
+    assert Upload(fw).run() == (1, 1, 1) and ask(C.byref(name)) == 0 and card.files[INI] == STRIPPED
+
+
 @pytest.mark.parametrize('mode, uid', [(S_IFLNK, 0), (S_IFSOCK, 1000)])
 def test_only_a_socket_root_owns_is_asked(fw, mode, uid):
     sleeps = []
