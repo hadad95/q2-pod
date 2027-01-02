@@ -5770,6 +5770,21 @@ def test_a_song_with_no_album_artist_scrobbles_its_artist_though_the_other_was_a
     assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].startswith('A feat. B\t')
 
 
+@pytest.mark.parametrize('parsed, listed, logged', [(b'', 'Row', 'Row'), (b'File', None, 'File'), (b'File', 'Row', 'File')],
+                         ids=['library', 'folder', 'both'])
+def test_the_album_artist_is_the_file_s_or_else_the_queue_row_s(fw, player, recs, parsed, listed, logged):
+    """docs/internals.md: for Library playback the player's tags lack one and the row has it. A folder's row has no tags."""
+    path, info = '/mnt/mmc/Music/a.flac', fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
+    for at, value in ((0, path.encode()), (O['ID3_TITLE'], b'T'), (O['ID3_ARTIST'], b'A feat. B'), (O['ID3_ALBUM'], b'Ram'),
+                      (O['ID3_ALBUM'] + O['MUSIC_INFO_ALBUM_ARTIST'], parsed)):
+        C.memmove(C.addressof(info) + at, value + b'\0', len(value) + 1)
+    fw.mock('toolsReadConfig', lambda path, section, key, out, d, *_: C.memmove(out, b'1\0', 2) if cstr(key) == 'ALBUM_ARTIST' else 0)
+    player.play([recs(path=path, **({'album_artist': listed} if listed else {}))], total=100)
+    for s in range(60):
+        player.poll(s)
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].startswith(f'{logged}\tRam\tT\t')
+
+
 CREDIT = '、'.join(['高坂穂乃果(CV.新田恵海)'] * 9).encode()  # 312 bytes: stock keeps 255 of a tag, inside 乃
 
 
