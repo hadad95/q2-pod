@@ -13,7 +13,8 @@ from test_nav_library_pages import Up
 from test_nav_loop import Clock, jpeg
 from test_netupdate import (Disk, FOO, LISTED_THEMES, MOUNTS, NEEDS_LIST, SOURCES, Sh, Store, app_zip, github, one_app, store_net,
                             theme_rows, theme_store, theme_txt)
-from test_scrobble import HEADER, LB_ONLY, LOG, Card, Net, Upload, config, line
+from test_ratings_card import Library
+from test_scrobble import HEADER, INI, LB_ONLY, LOG, PAIR as API_PAIR, SAVED, Card, Link, Net, Upload, config, line
 from test_system import logo_poll
 
 ROOT = b'/mnt/mmc/'
@@ -578,6 +579,53 @@ def test_the_desktop_log_stays_the_only_live_queue(fw):
     assert Upload(fw).run() == (1, 1, 0)
     assert card.files[root + '.sent'] == b'earlier\n' + line() and card.files[LOG] == HEADER + line('Other')
     assert len(net.to('listenbrainz')) == 1 and LOG + '.sent' not in card.files
+
+
+def without_folders(fw, fopen):
+    """fopen for a card with no .q2 folder yet: a file there opens only once the folders above it are made, each in one that is
+    there. Whether a path's folder is."""
+    made = {'/mnt/mmc'}
+
+    def there(path):
+        name = C.string_at(path).decode()
+        return not name.startswith('/mnt/mmc/') or name.rpartition('/')[0] in made
+
+    def mkdir(path, *_):
+        if not there(path):
+            return -1
+        made.add(C.string_at(path).decode())
+        return 0
+    fw.mock('fw_mkdir', mkdir)
+    fw.mock('fw_fopen', lambda path, *rest: fopen(path, *rest) if there(path) else 0)
+    return there
+
+
+def test_the_first_listen_on_a_new_card_is_logged(fw):
+    card, entry = Card(fw), line()
+    without_folders(fw, card.fopen)
+    assert fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)(entry, len(entry)) == 1
+    assert card.files == {LOG: HEADER + entry}
+
+
+def test_a_new_card_takes_the_scrobbling_settings(fw):
+    """Link Last.fm's session key, then Automatic Uploads, each the first thing saved on its card."""
+    card, link = Card(fw), Link(fw, API_PAIR)
+
+    def writer():
+        there = without_folders(fw, card.fopen)
+        fw.mock('toolsWriteConfig', lambda path, *rest: link.put(path, *rest) if there(path) else -1)
+    writer()
+    assert link.poll() == 0 and link.writes == SAVED and link.linked()
+    writer()
+    assert fw.fn('scrobble_auto_set', C.c_int, C.c_int)(1) == 1 and link.writes[1:] == [(INI, 'SCROBBLE', 'AUTO', '1')]
+
+
+def test_a_new_card_gets_its_copy_of_the_ratings(fw):
+    library = Library(fw)
+    without_folders(fw, library.card.fopen)
+    library.song(b'/mnt/mmc/a.flac')
+    library.rate(b'/mnt/mmc/a.flac', 3)
+    assert library.run() and b'song\t3\t/mnt/mmc/a.flac\t\n' in library.copy()
 
 
 def test_an_upload_cannot_retire_a_different_cards_listens(fw):
